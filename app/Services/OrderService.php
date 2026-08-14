@@ -9,6 +9,7 @@ use App\Repository\OrderRepository;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use App\Jobs\SendNotificationJob;
+use App\Models\financialLog;
 use App\Models\User;
 use Illuminate\Support\Facades\Storage;
 use Exception;
@@ -168,7 +169,23 @@ public function getOrderPending(int $orderId)
 }
 public function getOrderPaid(int $orderId)
 {
-    return $this->orderRepo->getOrderPaid($orderId);
+    $order=$this->orderRepo->getOrderPaid($orderId);
+
+    $settings = DB::table('settings')->first();
+    if (!$settings) {
+        throw new Exception('Settings not found');
+    }
+    financialLog::create([
+        'student_id' => $order->user_id,
+        'teacher_id' => $order->items[0]->course->teacher_id,
+        'course_id' => $order->items[0]->course_id,
+        'amount_paid' => $order->total,
+        'admin_commission' => $order->total * $settings->Rate, // Assuming 10% commission
+        'teacher_earning' => $order->total * (1 - $settings->Rate), // Assuming teacher gets the rest
+    ]);
+
+    return $order;
+
 }
 public function getOrderFailed(int $orderId)
 {         

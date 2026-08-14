@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Course;
+
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Section;
@@ -359,15 +360,14 @@ public function PendingCourses()
 // Route Revenue
 public function RevenueStatistics(){
     
-    $totalRevenue = \App\Models\Order::where('status', 'paid')->sum('total');
-    $monthlyCurrentRevenue = \App\Models\Order::where('status', 'paid')
-        ->whereYear('created_at', now()->year)
+    $totalRevenue = \App\Models\FinancialLog::sum('amount_paid');
+    $monthlyCurrentRevenue = \App\Models\FinancialLog::whereYear('created_at', now()->year)
         ->whereMonth('created_at', now()->month)
-        ->sum('total');
-    $dayCurrentRevenue = \App\Models\Order::where('status', 'paid')
+        ->sum('amount_paid');
+    $dayCurrentRevenue = \App\Models\FinancialLog::where('status', 'paid')
         ->whereDate('created_at', now()->toDateString())
-        ->sum('total');
-        $total_sales = \App\Models\Order::where('status', 'paid')->count();
+        ->sum('amount_paid');
+        $total_sales = \App\Models\FinancialLog::where('status', 'paid')->count();
         
 
     return response()->json([
@@ -379,16 +379,16 @@ public function RevenueStatistics(){
 }
 public function getRevenueChartData($period = 'daily') 
 {
-    $query = \App\Models\Order::query()
+    $query = \App\Models\FinancialLog::query()
         ->where('status', 'paid');
 
     if ($period === 'monthly') {
         // تجميع حسب الشهر (مثال: 2026-08)
-        $query->selectRaw("DATE_FORMAT(created_at, '%Y-%m') as date, SUM(total) as total")
+        $query->selectRaw("DATE_FORMAT(created_at, '%Y-%m') as date, SUM(amount_paid) as total")
               ->groupBy('date');
     } else {
         // تجميع حسب اليوم (مثال: 2026-08-02)
-        $query->selectRaw("DATE(created_at) as date, SUM(total) as total")
+        $query->selectRaw("DATE(created_at) as date, SUM(amount_paid) as total")
               ->groupBy('date');
     }
 
@@ -416,15 +416,11 @@ public function getAdminProfitsReport()
         // ملاحظة: إذا كان الطلب يحتوي على منتجات لمدرسين آخرين، هذا الكود سيجمع إجمالي الطلب كاملاً.
         // إذا كنت تريد فقط حصة المدرس من إجمالي الطلب، فيجب أن يكون لديك حقل في order_items يمثل سعر الكورس.
         
-        $totalEarnings = Order::where('status', 'paid')
-            ->whereHas('items.course', function ($q) use ($teacher) {
-                $q->where('teacher_id', $teacher->id);
-            })
-            ->sum('total');
+        $totalEarnings = \App\Models\FinancialLog::where('teacher_id', $teacher->id)->sum('amount_paid');
 
         // 4. حساب حصة المنصة وحصة الأستاذ
-        $platformShare = $totalEarnings * $rate;
-        $teacherShare = $totalEarnings - $platformShare;
+        $platformShare = \App\Models\FinancialLog::where('teacher_id', $teacher->id)->sum('admin_commission')   ;
+        $teacherShare = \App\Models\FinancialLog::where('teacher_id', $teacher->id)->sum('teacher_earning');
         $paltfrom_share+=$platformShare ;
 
         // 5. إضافة البيانات للتقرير

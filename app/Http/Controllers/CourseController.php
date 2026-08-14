@@ -7,6 +7,7 @@ use App\Http\Requests\CourseRequest;
 use App\Jobs\DeleteCourseVideosJob;
 use App\Models\Course;
 use App\Models\Evaluation;
+
 use App\Models\Order;
 
 use App\Models\Setting;
@@ -299,11 +300,7 @@ public function getEvaluationsAndProfitsForTeacher()
 
     // 2. حساب إجمالي الأرباح من جدول الطلبات (Orders)
     // نستخدم whereHas للتأكد أن الطلب يحتوي على كورس لهذا الأستاذ
-    $totalEarnings = Order::where('status', 'paid')
-        ->whereHas('items.course', function ($q) use ($teacherId) {
-            $q->where('teacher_id', $teacherId);
-        })
-        ->sum('total');
+    $totalEarnings =\App\Models\FinancialLog::where('teacher_id', $teacherId)->sum('amount_paid');
 
     // 3. جلب الإعدادات
     $setting = Setting::first();
@@ -313,9 +310,8 @@ public function getEvaluationsAndProfitsForTeacher()
     }
 
     // 4. حساب الحصص
-    $platformShare = $totalEarnings * ($setting->Rate);
-    $teacherShare = $totalEarnings - $platformShare;
-
+    $platformShare =\App\Models\FinancialLog::where('teacher_id', $teacherId)->sum('admin_commission')   ;
+    $teacherShare = \App\Models\FinancialLog::where('teacher_id', $teacherId)->sum('teacher_earning');
     return response()->json([
         'average_rating' => (float) number_format($evaluations ?? 0, 1),
         'total_earnings' => (float) $totalEarnings,
